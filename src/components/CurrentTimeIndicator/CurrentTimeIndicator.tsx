@@ -52,7 +52,7 @@ const CurrentTimeIndicator = ({ className, ...props }: { className?: string }) =
       />
       {/* Indicator */}
       <div
-        className="border-b-2 border-red-500"
+        className="border-b-2 border-red-500 z-2"
         style={{
           position: 'absolute',
           left: leftPadding,

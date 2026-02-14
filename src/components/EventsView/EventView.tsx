@@ -1,28 +1,34 @@
 import { HOUR_HEIGHT } from '@/constants/layout'
-import { MouseEventHandler, useEffect, useRef, useState } from 'react'
+import { MouseEventHandler, useCallback, useEffect, useRef, useState } from 'react'
 import { formatTime } from './utils/formatTime'
 import { cn } from '@/utils/cn'
+import EventButton from './EventButton'
+import EventTitleInput from './EventTitleInput'
 
 type EventViewProps = Pick<React.CSSProperties, 'height'> & {
-  top: number
-  left?: number
-  onMouseDown?: MouseEventHandler
-  onResize?: (newHeight: number) => void
+  initialTop: number
+  initialLeft?: number
+  initialGutter?: number
 }
 
-const EventView = ({ top = 0, left = 0, onMouseDown, onResize }: EventViewProps) => {
+const EventView = ({ initialTop = 0, initialLeft = 0, initialGutter = 15 }: EventViewProps) => {
+  const [left] = useState(initialLeft)
+  const [top, setTop] = useState(initialTop)
+  const [gutter, setGutter] = useState(initialGutter)
+  const [eventViewHeight, setEventViewHeight] = useState(HOUR_HEIGHT)
+  const [eventTitle, setEventTitle] = useState('')
+  const [isDragging, setIsDragging] = useState(false)
+  const [isResizing, setIsResizing] = useState(false)
+
   const dragSession = useRef({
     isDragging: false,
+    isResizing: false,
     initTop: top,
     initY: 0,
+    initialGutter: gutter,
     initHeight: HOUR_HEIGHT,
     updatedHeight: 0,
   })
-
-  const [eventTitle, setEventTitle] = useState('(No title)')
-  const [eventViewHeight, setEventViewHeight] = useState(HOUR_HEIGHT)
-  const [isDragging, setIsDragging] = useState(false)
-  const [showShadow, setShowShadow] = useState(false)
 
   const calculateTimeRange = (clientY: number, clientHeight = HOUR_HEIGHT): string => {
     // Each HOUR_HEIGHT is 1 hour
@@ -33,25 +39,54 @@ const EventView = ({ top = 0, left = 0, onMouseDown, onResize }: EventViewProps)
     return `${formatTime(startMinutes)} - ${formatTime(endMinutes)} ${ampm}`
   }
 
-  const handleMouseDown: MouseEventHandler = (e) => {
-    console.log('>> start dragging')
-    setIsDragging(true)
-    setShowShadow(true)
+  const startDragging: MouseEventHandler = (e) => {
+    e.stopPropagation()
 
-    if (onMouseDown) {
-      onMouseDown(e)
-    }
-  }
-
-  const handleMouseUp: MouseEventHandler = () => {
-    setIsDragging(false)
+    dragSession.current.isDragging = true
+    dragSession.current.isResizing = false
     dragSession.current.initTop = top
+    dragSession.current.initY = e.clientY
     dragSession.current.initHeight = eventViewHeight
+
+    setIsDragging(true)
+    setGutter(0)
   }
+
+  const startResizing: MouseEventHandler = (e) => {
+    e.stopPropagation()
+
+    dragSession.current.isDragging = false
+    dragSession.current.isResizing = true
+    dragSession.current.initTop = top
+    dragSession.current.initY = e.clientY
+    dragSession.current.initHeight = eventViewHeight
+
+    setIsResizing(true)
+    setGutter(0)
+  }
+
+  const handleTitleChange = useCallback((newValue: string) => {
+    setEventTitle(newValue)
+  }, [])
 
   useEffect(() => {
     const mouseMoveHandler = (e: MouseEvent) => {
       if (dragSession.current.isDragging) {
+        const { initY, initTop, initHeight } = dragSession.current
+
+        // 1. Calculate the raw total height
+        const deltaY = e.clientY - initY
+        const newTop = initTop + deltaY
+        const snapStep = HOUR_HEIGHT / 4
+        const snappedTop = Math.floor(newTop / snapStep) * snapStep
+
+        setTop(() => {
+          // Upper Boundary: Can't go below (Container Height - Event Top Position)
+          const maxTop = HOUR_HEIGHT * 24 - (initHeight ?? 0)
+
+          return Math.min(Math.max(snappedTop, 0), maxTop)
+        })
+      } else if (dragSession.current.isResizing) {
         const { initY, initTop, initHeight } = dragSession.current
 
         // 1. Calculate the raw total height
@@ -75,15 +110,13 @@ const EventView = ({ top = 0, left = 0, onMouseDown, onResize }: EventViewProps)
     }
 
     const mouseUpHandler = () => {
-      if (dragSession.current.isDragging) {
+      if (dragSession.current.isDragging || dragSession.current.isResizing) {
         dragSession.current.isDragging = false
+        dragSession.current.isResizing = false
 
         setIsDragging(false)
-        setTimeout(() => setShowShadow(false), 1000)
-
-        if (onResize) {
-          onResize(dragSession.current.updatedHeight)
-        }
+        setIsResizing(false)
+        setGutter(dragSession.current.initialGutter)
       }
     }
 
@@ -94,89 +127,59 @@ const EventView = ({ top = 0, left = 0, onMouseDown, onResize }: EventViewProps)
       window.removeEventListener('mousemove', mouseMoveHandler)
       window.removeEventListener('mouseup', mouseUpHandler)
     }
-  }, [onResize])
+  }, [])
 
   return (
     <>
-      {/* Shadow component */}
-      {showShadow && (
-        <div
-          className={cn(
-            'bg-blue-500 rounded-lg xoverflow-hidden cursor-grab px-2 box-border pointer-events-none transition-all duration-500 ease-out',
-            isDragging ? 'opacity-15 scale-100' : 'opacity-0 scale-95'
-          )}
-          style={{
-            position: 'absolute',
-            left,
-            top: dragSession.current.initTop,
-            width: `calc(100% - ${left}px)`,
-            height: dragSession.current.initHeight,
-          }}
-        >
-          <span className="w-full text-xs text-white focus:outline-none">{eventTitle}</span>
-          <div className="w-full text-xs text-white select-none">
-            {calculateTimeRange(dragSession.current.initTop, dragSession.current.initHeight)}
-          </div>
-        </div>
-      )}
+      {isDragging && <div className="w-full h-full fixed inset-0 z-1" />}
 
-      <div
+      {/* Shadow component */}
+      <EventButton
         className={cn(
-          'bg-blue-500 rounded-lg xoverflow-hidden cursor-grab px-2 box-border',
-          isDragging ? 'shadow-md border border-slate-300/50' : 'border border-transparent'
+          'pointer-events-none select-none',
+          isDragging || isResizing ? 'opacity-15' : 'opacity-0'
         )}
         style={{
-          position: 'absolute',
+          top: dragSession.current.initTop,
           left,
+          width: `calc(100% - ${left}px - ${dragSession.current.initialGutter}px)`,
+          height: dragSession.current.initHeight,
+        }}
+      >
+        <span className="w-full text-xs text-white focus:outline-none">{eventTitle}</span>
+        <div className="w-full text-xs text-white">
+          {calculateTimeRange(dragSession.current.initTop, dragSession.current.initHeight)}
+        </div>
+      </EventButton>
+
+      <EventButton
+        className={cn(
+          'cursor-grab',
+          isDragging || isResizing
+            ? 'transition-none shadow-md border-slate-300/50 z-1'
+            : 'transition-[width] border-transparent'
+        )}
+        style={{
           top,
-          width: `calc(100% - ${left}px)`,
+          left,
+          width: `calc(100% - ${left}px - ${gutter}px)`,
           height: eventViewHeight,
         }}
-        onClick={(e) => e.stopPropagation()}
-        onMouseDown={handleMouseDown}
-        onMouseUp={handleMouseUp}
-        role="button"
+        onMouseDown={startDragging}
       >
-        <input
-          type="text"
-          name="enter_event_title"
-          className="w-full text-xs text-white focus:outline-none"
-          value={eventTitle}
-          onFocus={() => {
-            if (eventTitle === '(No title)') {
-              setEventTitle('')
-            }
-          }}
-          onBlur={(e) => {
-            if (e.currentTarget.value === '') {
-              setEventTitle('(No title)')
-            }
-          }}
-          onChange={(e) => {
-            setEventTitle(e.currentTarget.value)
-          }}
-          onMouseDown={(e) => e.stopPropagation()}
-        />
+        <EventTitleInput value={eventTitle} onChange={handleTitleChange} />
 
         <div className="w-full text-xs text-white/75 select-none">
           {calculateTimeRange(top, eventViewHeight)}
         </div>
 
+        {isResizing && <div className="w-full h-full fixed inset-0 cursor-row-resize " />}
+
         <div
           className="w-full h-2 hover:bg-blue-900/15 active:bg-blue-900/25 cursor-row-resize absolute left-0 bottom-0 rounded-full"
-          onMouseDown={(e) => {
-            e.stopPropagation()
-
-            dragSession.current.isDragging = true
-            dragSession.current.initTop = top
-            dragSession.current.initY = e.clientY
-            dragSession.current.initHeight = eventViewHeight
-
-            setIsDragging(true)
-            setShowShadow(true)
-          }}
+          onMouseDown={startResizing}
         />
-      </div>
+      </EventButton>
     </>
   )
 }

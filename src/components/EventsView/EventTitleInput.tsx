@@ -45,7 +45,7 @@ const EventTitleInput = ({ value, onChange }: EventTitleInputProps) => {
         ref={inputRef}
         type="text"
         className={cn(
-          'absolute inset-0 w-full bg-transparent outline-none text-xs z-10',
+          'absolute inset-0 w-full bg-transparent outline-none text-xs',
           'text-transparent caret-white px-0 border-none', // Reset defaults
           isEditing ? 'opacity-100' : 'opacity-0 pointer-events-none'
         )}

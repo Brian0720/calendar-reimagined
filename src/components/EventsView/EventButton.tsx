@@ -11,7 +11,7 @@ const EventButton = ({ className, style, children, onMouseDown }: EventButtonPro
   return (
     <div
       className={cn(
-        'bg-blue-500 rounded-lg xoverflow-hidden py-1 px-2 box-border transition-opacity duration-500 ease-out flex flex-col gap-0.5',
+        'bg-blue-500 rounded-lg overflow-hidden py-1 px-2 box-border transition-opacity duration-500 ease-out flex flex-col gap-0.5',
         className
       )}
       style={{

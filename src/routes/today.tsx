@@ -43,11 +43,11 @@ function RouteComponent() {
       {/* The sticky header */}
       <div
         className={cn(
-          'flex flex-col items-start w-full sticky top-0 bg-white/30 backdrop-blur-md transition-shadow duration-300 border-b',
+          'flex flex-col items-start w-full sticky top-0 bg-white/30 backdrop-blur-md transition-shadow duration-300 border-b z-10',
           // Only show border and shadow when scrolled
           isScrolled ? 'border-slate-300/15 shadow-sm' : 'border-slate-300'
         )}
-        style={{ paddingLeft: HOUR_LABEL_WIDTH, zIndex: 1 }}
+        style={{ paddingLeft: HOUR_LABEL_WIDTH }}
       >
         <div className="flex flex-col gap-1 items-center mb-2 mt-4 ml-2">
           <div className="text-xs text-blue-500 uppercase">{dateFormater.format(today)}</div>
@@ -78,9 +78,10 @@ function RouteComponent() {
               style={{ height: HOUR_HEIGHT }}
             />
           ))}
-          <CurrentTimeIndicator />
+
           <div className="absolute top-0 left-0 pl-2 w-full h-full">
             <EventsView />
+            <CurrentTimeIndicator />
           </div>
         </div>
       </div>

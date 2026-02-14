@@ -28,7 +28,6 @@ const EventView = ({ initialTop = 0, initialLeft = 0, initialGutter = 15 }: Even
     initialGutter: gutter,
     initHeight: HOUR_HEIGHT,
     updatedHeight: 0,
-    updatedTop: 0,
   })
 
   const calculateTimeRange = (clientY: number, clientHeight = HOUR_HEIGHT): string => {
@@ -41,7 +40,6 @@ const EventView = ({ initialTop = 0, initialLeft = 0, initialGutter = 15 }: Even
   }
 
   const startDragging: MouseEventHandler = (e) => {
-    console.log('start dragging')
     e.stopPropagation()
 
     dragSession.current.isDragging = true
@@ -55,7 +53,6 @@ const EventView = ({ initialTop = 0, initialLeft = 0, initialGutter = 15 }: Even
   }
 
   const startResizing: MouseEventHandler = (e) => {
-    console.log('start resizing')
     e.stopPropagation()
 
     dragSession.current.isDragging = false
@@ -87,7 +84,6 @@ const EventView = ({ initialTop = 0, initialLeft = 0, initialGutter = 15 }: Even
           // Upper Boundary: Can't go below (Container Height - Event Top Position)
           const maxTop = HOUR_HEIGHT * 24 - (initHeight ?? 0)
 
-          // Ensure it doesn't get smaller than 15 mins (or 1 hour, per your code)
           return Math.min(Math.max(snappedTop, 0), maxTop)
         })
       } else if (dragSession.current.isResizing) {
@@ -160,7 +156,7 @@ const EventView = ({ initialTop = 0, initialLeft = 0, initialGutter = 15 }: Even
         className={cn(
           'cursor-grab',
           isDragging || isResizing
-            ? 'transition-none shadow-md border-slate-300/50 z-2'
+            ? 'transition-none shadow-md border-slate-300/50 z-1'
             : 'transition-[width] border-transparent'
         )}
         style={{
@@ -177,10 +173,10 @@ const EventView = ({ initialTop = 0, initialLeft = 0, initialGutter = 15 }: Even
           {calculateTimeRange(top, eventViewHeight)}
         </div>
 
-        {isResizing && <div className="w-full h-full fixed inset-0 z-2 cursor-row-resize " />}
+        {isResizing && <div className="w-full h-full fixed inset-0 cursor-row-resize " />}
 
         <div
-          className="w-full h-2 hover:bg-blue-900/15 active:bg-blue-900/25 cursor-row-resize absolute left-0 bottom-0 rounded-full z-2"
+          className="w-full h-2 hover:bg-blue-900/15 active:bg-blue-900/25 cursor-row-resize absolute left-0 bottom-0 rounded-full"
           onMouseDown={startResizing}
         />
       </EventButton>

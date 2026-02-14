@@ -1,15 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { HOUR_HEIGHT, TIME_INDICATOR_LEFT_PADDING } from '@/constants/layout'
-import { cn } from '@/utils/cn'
 
-const CurrentTimeIndicator = ({ className, ...props }: { className?: string }) => {
+const CurrentTimeIndicator = () => {
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const [top, setTop] = useState(0)
   const [leftPadding] = useState(TIME_INDICATOR_LEFT_PADDING)
 
   const calculateTop = () => {
     const now = new Date()
-    // now.setHours(0, 0, 0, 0) // Simulate midnight
+
     const hours = now.getHours()
     const minutes = now.getMinutes()
     const seconds = now.getSeconds()
@@ -35,7 +34,7 @@ const CurrentTimeIndicator = ({ className, ...props }: { className?: string }) =
   }, [])
 
   return (
-    <div className={cn('absolute top-0 left-0 w-full h-full', className)} {...props}>
+    <>
       {/* Track */}
       <div
         className={`absolute top-0 left-0 h-full border-r border-slate-200`}
@@ -52,7 +51,7 @@ const CurrentTimeIndicator = ({ className, ...props }: { className?: string }) =
       />
       {/* Indicator */}
       <div
-        className="border-b-2 border-red-500 z-2"
+        className="border-b-2 border-red-500"
         style={{
           position: 'absolute',
           left: leftPadding,
@@ -60,7 +59,7 @@ const CurrentTimeIndicator = ({ className, ...props }: { className?: string }) =
           width: `calc(100% - ${leftPadding}px)`,
         }}
       />
-    </div>
+    </>
   )
 }
 

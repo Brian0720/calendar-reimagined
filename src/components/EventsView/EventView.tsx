@@ -4,29 +4,55 @@ import { formatTime } from './utils/formatTime'
 import { cn } from '@/utils/cn'
 import EventButton from './EventButton'
 import EventTitleInput from './EventTitleInput'
+import type { CalendarEvent } from '@/types/event'
+import {
+  timestampToTop,
+  durationToHeight,
+  topToTimestamp,
+  heightToDuration,
+} from '@/utils/eventStorage'
 
-type EventViewProps = Pick<React.CSSProperties, 'height'> & {
-  initialTop: number
+type EventViewProps = {
+  event: CalendarEvent
+  onUpdate: (updated: CalendarEvent) => void
+  isSelected: boolean
+  onSelect: (id: string) => void
+  onSave: (event: CalendarEvent) => void
+  onDelete: (id: string) => void
   initialLeft?: number
   initialGutter?: number
 }
 
-const EventView = ({ initialTop = 0, initialLeft = 0, initialGutter = 15 }: EventViewProps) => {
+const EventView = ({
+  event,
+  onUpdate,
+  isSelected,
+  onSelect,
+  onSave,
+  onDelete,
+  initialLeft = 0,
+  initialGutter = 15,
+}: EventViewProps) => {
   const [left] = useState(initialLeft)
-  const [top, setTop] = useState(initialTop)
+  const [top, setTop] = useState(() => timestampToTop(event.startTime))
   const [gutter, setGutter] = useState(initialGutter)
-  const [eventViewHeight, setEventViewHeight] = useState(HOUR_HEIGHT)
-  const [eventTitle, setEventTitle] = useState('')
+  const [eventViewHeight, setEventViewHeight] = useState(() =>
+    durationToHeight(event.endTime - event.startTime)
+  )
+  const [eventTitle, setEventTitle] = useState(event.title)
   const [isDragging, setIsDragging] = useState(false)
   const [isResizing, setIsResizing] = useState(false)
+
+  const initialTop = timestampToTop(event.startTime)
+  const initialHeight = durationToHeight(event.endTime - event.startTime)
 
   const dragSession = useRef({
     isDragging: false,
     isResizing: false,
-    initTop: top,
+    initTop: initialTop,
     initY: 0,
-    initialGutter: gutter,
-    initHeight: HOUR_HEIGHT,
+    initialGutter: initialGutter,
+    initHeight: initialHeight,
     updatedHeight: 0,
   })
 
@@ -39,8 +65,16 @@ const EventView = ({ initialTop = 0, initialLeft = 0, initialGutter = 15 }: Even
     return `${formatTime(startMinutes)} - ${formatTime(endMinutes)} ${ampm}`
   }
 
+  const getCurrentEvent = useCallback((): CalendarEvent => {
+    const startTime = topToTimestamp(top)
+    const endTime = startTime + heightToDuration(eventViewHeight)
+    return { ...event, title: eventTitle, startTime, endTime }
+  }, [event, eventTitle, top, eventViewHeight])
+
   const startDragging: MouseEventHandler = (e) => {
     e.stopPropagation()
+
+    onSelect(event.id)
 
     dragSession.current.isDragging = true
     dragSession.current.isResizing = false
@@ -65,9 +99,15 @@ const EventView = ({ initialTop = 0, initialLeft = 0, initialGutter = 15 }: Even
     setGutter(0)
   }
 
-  const handleTitleChange = useCallback((newValue: string) => {
-    setEventTitle(newValue)
-  }, [])
+  const handleTitleChange = useCallback(
+    (newValue: string) => {
+      setEventTitle(newValue)
+      const startTime = topToTimestamp(top)
+      const endTime = startTime + heightToDuration(eventViewHeight)
+      onUpdate({ ...event, title: newValue, startTime, endTime })
+    },
+    [event, onUpdate, top, eventViewHeight]
+  )
 
   useEffect(() => {
     const mouseMoveHandler = (e: MouseEvent) => {
@@ -117,6 +157,17 @@ const EventView = ({ initialTop = 0, initialLeft = 0, initialGutter = 15 }: Even
         setIsDragging(false)
         setIsResizing(false)
         setGutter(dragSession.current.initialGutter)
+
+        // Persist position/size changes after drag or resize ends
+        setTop((currentTop) => {
+          setEventViewHeight((currentHeight) => {
+            const startTime = topToTimestamp(currentTop)
+            const endTime = startTime + heightToDuration(currentHeight)
+            onUpdate({ ...event, title: eventTitle, startTime, endTime })
+            return currentHeight
+          })
+          return currentTop
+        })
       }
     }
 
@@ -127,7 +178,20 @@ const EventView = ({ initialTop = 0, initialLeft = 0, initialGutter = 15 }: Even
       window.removeEventListener('mousemove', mouseMoveHandler)
       window.removeEventListener('mouseup', mouseUpHandler)
     }
-  }, [])
+  }, [event, eventTitle, onUpdate])
+
+  // Defer showing the button tray by one frame so the CSS transition plays
+  const [showButtons, setShowButtons] = useState(false)
+  useEffect(() => {
+    if (isSelected) {
+      const frame = requestAnimationFrame(() => setShowButtons(true))
+      return () => cancelAnimationFrame(frame)
+    }
+    setShowButtons(false)
+  }, [isSelected])
+
+  const isActive = isDragging || isResizing
+  const isNewEvent = event.title === '' && isSelected
 
   return (
     <>
@@ -135,10 +199,7 @@ const EventView = ({ initialTop = 0, initialLeft = 0, initialGutter = 15 }: Even
 
       {/* Shadow component */}
       <EventButton
-        className={cn(
-          'pointer-events-none select-none',
-          isDragging || isResizing ? 'opacity-15' : 'opacity-0'
-        )}
+        className={cn('pointer-events-none select-none', isActive ? 'opacity-15' : 'opacity-0')}
         style={{
           top: dragSession.current.initTop,
           left,
@@ -154,10 +215,10 @@ const EventView = ({ initialTop = 0, initialLeft = 0, initialGutter = 15 }: Even
 
       <EventButton
         className={cn(
-          'cursor-grab',
-          isDragging || isResizing
-            ? 'transition-none shadow-md border-slate-300/50 z-1'
-            : 'transition-[width] border-transparent'
+          'cursor-grab border border-white',
+          isActive
+            ? 'transition-none shadow-md border-slate-300/50 bg-blue-600 z-1'
+            : 'transition-[width]'
         )}
         style={{
           top,
@@ -167,7 +228,11 @@ const EventView = ({ initialTop = 0, initialLeft = 0, initialGutter = 15 }: Even
         }}
         onMouseDown={startDragging}
       >
-        <EventTitleInput value={eventTitle} onChange={handleTitleChange} />
+        <EventTitleInput
+          value={eventTitle}
+          onChange={handleTitleChange}
+          autoFocus={isNewEvent}
+        />
 
         <div className="w-full text-xs text-white/75 select-none">
           {calculateTimeRange(top, eventViewHeight)}
@@ -180,6 +245,39 @@ const EventView = ({ initialTop = 0, initialLeft = 0, initialGutter = 15 }: Even
           onMouseDown={startResizing}
         />
       </EventButton>
+
+      {/* Save/Delete button tray */}
+      <div
+        className={cn(
+          'absolute flex gap-1 transition-all duration-200 ease-out',
+          showButtons
+            ? 'opacity-100 translate-y-0'
+            : 'opacity-0 -translate-y-2 pointer-events-none'
+        )}
+        style={{
+          top: top + eventViewHeight + 4,
+          left,
+        }}
+      >
+        <button
+          className="px-3 py-1 text-xs font-medium bg-green-500 hover:bg-green-600 text-white rounded-md cursor-pointer transition-colors"
+          onMouseDown={(e) => {
+            e.stopPropagation()
+            onSave(getCurrentEvent())
+          }}
+        >
+          Save
+        </button>
+        <button
+          className="px-3 py-1 text-xs font-medium bg-red-500 hover:bg-red-600 text-white rounded-md cursor-pointer transition-colors"
+          onMouseDown={(e) => {
+            e.stopPropagation()
+            onDelete(event.id)
+          }}
+        >
+          Delete
+        </button>
+      </div>
     </>
   )
 }

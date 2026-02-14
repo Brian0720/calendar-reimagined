@@ -5,13 +5,21 @@ type EventTitleInputProps = {
   className?: string
   value: string
   onChange: (value: string) => void
+  autoFocus?: boolean
 }
 
-const EventTitleInput = ({ value, onChange }: EventTitleInputProps) => {
+const EventTitleInput = ({ value, onChange, autoFocus }: EventTitleInputProps) => {
   const inputRef = useRef<HTMLInputElement>(null)
 
   const [inputValue, setInputValue] = useState(value)
-  const [isEditing, setIsEditing] = useState(false)
+  const [isEditing, setIsEditing] = useState(!!autoFocus)
+
+  useEffect(() => {
+    if (autoFocus) {
+      setIsEditing(true)
+      setTimeout(() => inputRef.current?.focus(), 0)
+    }
+  }, [autoFocus])
 
   const handleTitleClick = (e: React.MouseEvent) => {
     e.stopPropagation()
